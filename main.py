@@ -2,9 +2,9 @@ import numpy as np
 import cv2
 from PIL import ImageGrab
 from PIL import Image
-from board_to_fen.predict import get_fen_from_image
+#from board_to_fen.predict import get_fen_from_image
 
-bbox = (0,0,1920,1200)
+bbox = (0,0,3200,2000)
 
 #function for distance formula just becoz
 def distance(x1,y1,x2,y2):
@@ -18,6 +18,10 @@ def distance(x1,y1,x2,y2):
 # function to screen shot
 def screenshot():
     image = np.array(ImageGrab.grab(bbox=bbox))
+    #show the board 
+    cv2.imshow("board",image)
+    cv2.waitKey(0)
+    cv2.destroyAllWindows()
     return image
 
 #process to isolate the chessboard from screenshot
@@ -34,17 +38,22 @@ def get_board(screen):
     
     #inverted image
     inv = cv2.bitwise_not(thresh)
-
+    #show the board 
+    cv2.imshow("board",inv)
+    cv2.waitKey(0)
+    cv2.destroyAllWindows()
+    
     #finds chessboard corners
     #code just to find best corner dimensions
     #sets the dimension of the chessboardcorners function
     corner_dim = (7,7)
-    ret, corners = cv2.findChessboardCorners(inv, corner_dim,None) 
+    ret, corners = cv2.findChessboardCorners(inv, corner_dim,None) # i dont think this none is needed
 
     #the mask for the image
     mask = np.zeros_like(screen)
     
     if ret == True:
+        print("found a board")
         #draw the chessboard area on the mask
         mask = cv2.drawChessboardCorners(mask, corner_dim, corners, ret)
         
@@ -86,6 +95,7 @@ def get_board(screen):
         return board
 
 #analyze board position
+"""
 def analyze_board(board):
     print("board: ",type(board))
     #board = Image.fromarray(np.uint8(board))
@@ -93,11 +103,12 @@ def analyze_board(board):
     #board.save(img=board)
     print(get_fen_from_image(board))
     #current error: AttributeError: module 'PIL.Image' has no attribute 'resize'
+"""
 
 print('working')
 screen = screenshot()
 print('screen shotted')
 board = get_board(screen)
 print('board processed')
-fen = analyze_board(board)
-print('board analized')
+#fen = analyze_board(board)
+#print('board analized')
