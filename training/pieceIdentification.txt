@@ -1,0 +1,143 @@
+#import pandas as pd
+import tensorflow as tf
+
+from tensorflow import keras
+from tensorflow.keras import layers
+
+keras.utils.set_random_seed(0)  # makes runs repeatable
+
+print("tensorflow", tf.__version__)
+print("devices:", tf.config.list_physical_devices())
+
+IMAGE_SIZE = 64   # every tile gets resized to 64x64
+NUM_CLASSES = 13  # 6 white pieces, 6 black pieces, and empty
+
+model = keras.Sequential([
+    keras.Input((IMAGE_SIZE, IMAGE_SIZE, 3)),
+    layers.Rescaling(1 / 255),  # pixels go from 0-255 to 0-1
+
+    # each conv layer looks for patterns, each pooling layer halves the image
+    # early layers find edges, later ones find shapes like a crown or a horse head
+    layers.Conv2D(32, 3, padding="same", activation="relu"),
+    layers.MaxPooling2D(),
+    layers.Conv2D(64, 3, padding="same", activation="relu"),
+    layers.MaxPooling2D(),
+    layers.Conv2D(128, 3, padding="same", activation="relu"),
+    layers.MaxPooling2D(),
+
+    # turn the patterns into a decision
+    layers.Flatten(),
+    layers.Dropout(0.4),  # randomly ignores some values in training, so it memorises less
+    layers.Dense(128, activation="relu"),
+    layers.Dense(NUM_CLASSES, activation="softmax"),  # one probability per class
+])
+
+model.compile(
+    optimizer="adam",
+    loss="sparse_categorical_crossentropy",  # for labels that are numbers, 0 to 12
+    metrics=["accuracy"],
+)
+model.summary()
+
+from pathlib import Path
+
+TILES = Path("tiles")
+MIN_TILE = 30  # skips the 10px tiles, they are too blurry to learn from
+BATCH = 64
+
+# these piece skins are held out of training, to check the model on pieces it has not seen
+# empty squares have no piece skin, so they are held out by board instead
+VAL_PIECE_SKINS = {5, 11, 17, 27}
+VAL_EMPTY_BOARDS = {5, 12, 22}
+
+# a label is the position of the folder name in this list, so black_bishop is 0
+CLASSES = sorted(folder.name for folder in (TILES / "train").iterdir())
+
+
+# file names look like skin07_board11_light_130px.png or board03_r0c1_dark_50px.png
+def tile_size(path):
+    return int(path.stem.split("_")[-1].removesuffix("px"))
+
+
+def is_validation(path):
+    first = path.stem.split("_")[0]
+    if first.startswith("skin"):
+        return int(first.removeprefix("skin")) in VAL_PIECE_SKINS
+    return int(first.removeprefix("board")) in VAL_EMPTY_BOARDS
+
+
+def list_tiles(split):
+    return [p for p in sorted((TILES / split).glob("*/*.png")) if tile_size(p) >= MIN_TILE]
+
+
+def load_tile(path, label):
+    image = tf.io.decode_png(tf.io.read_file(path), channels=3)
+    image = tf.image.resize(image, (IMAGE_SIZE, IMAGE_SIZE), antialias=True)
+    return image, label
+
+
+def make_dataset(files, shuffle=False):
+    paths = [str(p) for p in files]
+    labels = [CLASSES.index(p.parent.name) for p in files]
+    data = tf.data.Dataset.from_tensor_slices((paths, labels))
+    if shuffle:
+        data = data.shuffle(len(files))  # new order every epoch
+    data = data.map(load_tile, num_parallel_calls=tf.data.AUTOTUNE)
+    return data.batch(BATCH).prefetch(tf.data.AUTOTUNE)
+
+
+train_files = [p for p in list_tiles("train") if not is_validation(p)]
+val_files = [p for p in list_tiles("train") if is_validation(p)]
+test_files = list_tiles("test")
+
+train_data = make_dataset(train_files, shuffle=True)
+val_data = make_dataset(val_files)
+test_data = make_dataset(test_files)  # only for the final score
+
+print(CLASSES)
+print("train", len(train_files), "| validation", len(val_files), "| test", len(test_files))
+
+EPOCHS = 50  # the most it will do, it usually stops earlier
+
+# stops once val_loss has not improved for 4 epochs, and goes back to the best epoch
+stop_early = keras.callbacks.EarlyStopping(monitor="val_loss", patience=5, restore_best_weights=True)
+
+history = model.fit(
+    train_data,
+    validation_data=val_data,
+    epochs=EPOCHS,
+    callbacks=[stop_early],
+)
+
+# saved before testing, so the trained model is safe even if a later cell fails
+model.save("piece_model.keras")
+
+# the model only outputs numbers, so keep the class order with it
+Path("piece_classes.txt").write_text("\n".join(CLASSES))
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+# the test skins were never used in training or validation, so this is the honest score
+truth = np.array([CLASSES.index(p.parent.name) for p in test_files])
+probabilities = model.predict(test_data)
+guesses = probabilities.argmax(axis=1)  # the class it is most sure about
+
+print(f"test accuracy: {(guesses == truth).mean():.2%}")
+
+# how many of each piece it got right
+for i, name in enumerate(CLASSES):
+    print(f"  {name:13} {(guesses[truth == i] == i).mean():.2%}")
+
+# show some of the mistakes
+wrong = np.flatnonzero(guesses != truth)
+print(len(wrong), "wrong out of", len(truth))
+
+shown = np.random.default_rng(0).permutation(wrong)[:16]
+fig, axes = plt.subplots(2, 8, figsize=(15, 5))
+for ax in axes.flat:
+    ax.axis("off")
+for ax, i in zip(axes.flat, shown):
+    ax.imshow(plt.imread(test_files[i]))
+    ax.set_title(f"{CLASSES[truth[i]]}\nsaid {CLASSES[guesses[i]]}\n{probabilities[i].max():.0%} sure", fontsize=8)
+plt.show()
