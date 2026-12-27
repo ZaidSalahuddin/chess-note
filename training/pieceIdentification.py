@@ -28,11 +28,18 @@ NUM_CLASSES = 13  # 6 white pieces, 6 black pieces, and empty
 
 model = keras.Sequential([
     keras.Input((IMAGE_SIZE, IMAGE_SIZE, 3)),
+    # randomly moves and resizes each tile by up to 10%, so it does not rely on perfect alignment
+    # these only run during training, they do nothing when testing or using the model
+    layers.RandomTranslation(0.1, 0.1, fill_mode="nearest"),
+    layers.RandomZoom(0.1, fill_mode="nearest"),
+
     layers.Rescaling(1 / 255),  # pixels go from 0-255 to 0-1
 
     # each conv layer looks for patterns, each pooling layer halves the image
     # early layers find edges, later ones find shapes like a crown or a horse head
     layers.Conv2D(32, 3, padding="same", activation="relu"),
+    layers.MaxPooling2D(),
+    layers.Conv2D(64, 3, padding="same", activation="relu"),
     layers.MaxPooling2D(),
     layers.Conv2D(64, 3, padding="same", activation="relu"),
     layers.MaxPooling2D(),
