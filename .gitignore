@@ -4,3 +4,4 @@ plan.txt
 structure.md
 /training/archive
 /training/chess-generator
+__pycache__/
