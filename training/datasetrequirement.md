@@ -2,12 +2,12 @@
 
 
 ## Where things stand
-- The best model so far is `piece_model.keras`, from run 2 below: **93.5% on the test tiles**
-- Almost every mistake is on one unusual skin (18). It is 99.8% or better on the other five unseen skins
+- The best model so far is from run 2 below: **93.5% on the test tiles**
+- `piece_model.keras`, `trained.ipynb` and `results/` are all from run 4, which was worse. To get
+  the run 2 model and its graphs back:
+  `git checkout 0626452e -- training/piece_model.keras training/results`
+- In run 2, almost every mistake is on one unusual skin (18). It is 99.8% or better on the other five unseen skins
 - It has **not been tested on real screenshots yet**, only on tiles made by `make_tiles.py`
-- `trained.ipynb` and the graphs in `results/` are from run 3, which was worse, so they
-  do not match the saved model. To get the matching graphs:
-  `git checkout 0626452e -- training/results`
 
 ## Files
 
@@ -73,6 +73,8 @@ The output is 13 probabilities. The highest one is the answer, looked up in `pie
 
 ## Model
 
+This is run 2, the best one. The notebook currently has the smaller run 4 layers.
+
 Random shift and zoom (up to 10%, only during training), then conv layers of
 **32, 64, 64, 128**, each followed by pooling, then dropout 0.4, a dense layer of 128 and
 13 outputs. 394,125 parameters.
@@ -87,19 +89,20 @@ best epoch.
 | 1 | 3 conv layers (32, 64, 128), no shifts or zooms | 90.9% | 366 | `56d53ec6` |
 | **2** | **4 conv layers, with shifts and zooms** | **93.5%** | **263** | `0626452e` |
 | 3 | 5 conv layers (extra 128), with shifts and zooms | 86.1% | 561 | `e6605059` |
+| 4 | 4 smaller conv layers (16, 32, 64, 64), with shifts and zooms, 193,389 parameters | 86.6% | 540 | `a782fdc5` |
 
 Accuracy on each unseen skin:
 
-| Skin | Run 1 | Run 2 | Run 3 |
-|---|---|---|---|
-| 2 | 100% | 99.8% | 99.7% |
-| 12 | 99.4% | 100% | 93.9% |
-| **18** | 57.9% | 58.9% | 54.4% |
-| 20 | 85.1% | 99.8% | 63.5% |
-| 22 | 99.5% | 99.8% | 100% |
-| 30 | 100% | 99.8% | 99.5% |
+| Skin | Run 1 | Run 2 | Run 3 | Run 4 |
+|---|---|---|---|---|
+| 2 | 100% | 99.8% | 99.7% | 100% |
+| 12 | 99.4% | 100% | 93.9% | 94.7% |
+| **18** | 57.9% | 58.9% | 54.4% | 52.1% |
+| 20 | 85.1% | 99.8% | 63.5% | 70.7% |
+| 22 | 99.5% | 99.8% | 100% | 99.5% |
+| 30 | 100% | 99.8% | 99.5% | 97.6% |
 
-Empty squares were 100% in every run.
+Empty squares were 100% in runs 1 to 3, and 99.3% in run 4.
 
 ### What we learned
 
@@ -107,9 +110,16 @@ Empty squares were 100% in every run.
   bishops get called pawns, and queens get called kings
 - **Adding a 5th layer did not help.** Skin 20 fell apart and black/white mix-ups came back.
   Each setup was only run once, so some of that could be luck
+- **Making the layers smaller did not help either.** Run 4 lost most of its points on skins 18
+  and 20. 243 of its 540 mistakes were the right piece in the wrong color, mostly white called black
+- **Run 4 peaked very early.** Its best `val_loss` was at epoch 2 of 12, so the saved weights had
+  barely trained. After that training kept improving but validation did not, which is overfitting
+- **Keeping an 8x8 grid is still untested.** Run 4 kept the last pooling layer, so it had the same
+  4x4 grid as run 2
 - **Runs 1 and 2 differ in two ways** (the extra layer, and the shifts and zooms), so we do not
   know which one helped
-- **Validation is too easy.** It is over 99% in every run, so it cannot show which model is better
+- **Validation is not a good guide.** It was over 99% in runs 1 to 3, even though their test scores
+  were 86% to 93%. Run 4 got 95.8%
 - **Do not trust its confidence.** Run 2 is about 97% sure on average even when it is wrong
 - **The test score has now been used to choose between models**, so it is a bit optimistic
 
